@@ -9,8 +9,23 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-replace-this-secret-before-running-in-production}
       DATA_DIR: /app/data
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      # Optional one-click WordPress hosting. Leave all of these empty to keep it off.
+      # See docs/WORDPRESS.md.
+      DOKPLOY_URL: ${DOKPLOY_URL:-}
+      DOKPLOY_API_KEY: ${DOKPLOY_API_KEY:-}
+      DOKPLOY_ENVIRONMENT_ID: ${DOKPLOY_ENVIRONMENT_ID:-}
+      DOKPLOY_SERVER_ID: ${DOKPLOY_SERVER_ID:-}
+      DOKPLOY_NETWORK: ${DOKPLOY_NETWORK:-dokploy-network}
+      MARIADB_HOST: ${MARIADB_HOST:-}
+      MARIADB_PORT: ${MARIADB_PORT:-3306}
+      MARIADB_ROOT_USER: ${MARIADB_ROOT_USER:-root}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-}
+      WP_HOST_DIR: ${WP_HOST_DIR:-}
+      WP_FILES_DIR: /app/wp
     volumes:
       - demo-deploy-data:/app/data
+      # WordPress site files (file manager). Must be the same host folder as WP_HOST_DIR.
+      - ${WP_HOST_DIR:-./wp-sites}:/app/wp
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.demo-deploy-wildcard-web.rule=HostRegexp(`[a-z0-9-]+[.]${BASE_DOMAIN:-localhost}`)"

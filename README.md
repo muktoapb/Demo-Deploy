@@ -18,10 +18,11 @@ It is designed for freelancers, agencies, and small teams that regularly share H
 - Stores everything on one persistent disk volume
 - Protects the admin with signed sessions, hashed passwords, and CSRF tokens
 - Runs as one small Docker container with no database
+- Optional: one-click WordPress sites with PHP version choice and a file manager, using Dokploy and a shared MariaDB ([setup guide](docs/WORDPRESS.md))
 
 ## What it does not do
 
-Demo Deploy serves already-built static files. It does not run framework builds, deploy from Git, provide serverless functions, provide detailed analytics, or manage multiple user roles. Build React, Vue, Astro, or similar projects first, then upload the generated output directory.
+Apart from the optional WordPress sites, Demo Deploy serves already-built static files. It does not run framework builds, deploy from Git, provide serverless functions, provide detailed analytics, or manage multiple user roles. Build React, Vue, Astro, or similar projects first, then upload the generated output directory.
 
 ## Pages
 
@@ -30,6 +31,8 @@ Demo Deploy serves already-built static files. It does not run framework builds,
 | `/` | Overview and recent deployments |
 | `/sites` | Preview, group, edit, redeploy, and delete sites |
 | `/sites/new` | Create a new deployment |
+| `/sites/new?type=wordpress` | Create a one-click WordPress site |
+| `/sites/:slug/files` | File manager for a WordPress site |
 | `/settings` | View installation details and change the admin password |
 | `/healthz` | Container and reverse-proxy health check |
 
@@ -63,20 +66,22 @@ The named Docker volume is preserved. Do not add `--volumes` unless you intend t
 
 ## Local development
 
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 20 or newer and pnpm.
 
 ```sh
 git clone https://github.com/muktoapb/Demo-Deploy.git
 cd Demo-Deploy
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 The development server runs at [http://localhost:3000](http://localhost:3000). Run the test suite with:
 
 ```sh
-npm test
+pnpm test
 ```
+
+The Docker image installs dependencies from `pnpm-lock.yaml`, so commit it after changing dependencies.
 
 ## Production checklist
 
@@ -166,6 +171,8 @@ See [Dokploy deployment](docs/DOKPLOY.md) for the complete walkthrough and [reve
 | `SESSION_SECRET` | Development placeholder | Minimum 32 random characters | Signs login and CSRF tokens |
 | `DATA_DIR` | `./data` | `/app/data` | Persistent registry, credentials, and site files |
 | `MAX_UPLOAD_MB` | `100` | 1 to 1024 | Per-file upload limit |
+
+WordPress hosting adds its own variables (`DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DOKPLOY_ENVIRONMENT_ID`, `MARIADB_HOST`, `MARIADB_ROOT_PASSWORD`, `WP_HOST_DIR`, and optional ones). See [docs/WORDPRESS.md](docs/WORDPRESS.md).
 
 Environment changes require a container restart. A password changed in Settings is stored as a scrypt hash in `DATA_DIR/admin.json` and takes precedence over `ADMIN_PASSWORD`.
 

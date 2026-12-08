@@ -109,6 +109,32 @@ async function updateSiteMetadataUnlocked(slug, updates) {
   return sites[index];
 }
 
+// Merge extra fields (e.g. `wordpress` state) into a site without touching its access settings.
+// `fields` may be a function of the current site, so the merge happens inside the registry lock.
+async function updateSiteFields(slug, fields) {
+  return withRegistryLock(() => updateSiteFieldsUnlocked(slug, fields));
+}
+
+async function updateSiteFieldsUnlocked(slug, fields) {
+  const sites = await loadSites();
+  const index = sites.findIndex((site) => site.slug === slug);
+  if (index === -1) throw new Error("Site not found.");
+
+  const patch = typeof fields === "function" ? fields(sites[index]) : fields;
+  const { slug: _slug, access: _access, createdAt: _createdAt, ...safeFields } = patch;
+  sites[index] = {
+    ...sites[index],
+    ...safeFields,
+    updatedAt: new Date().toISOString()
+  };
+  await saveSites(sites);
+  return sites[index];
+}
+
+function isWordPressSite(site) {
+  return site?.type === "wordpress";
+}
+
 async function recordSiteView(slug, ipAddress, details = {}) {
   const visitorHash = hashVisitor(ipAddress);
   if (!visitorHash) return false;
@@ -279,6 +305,7 @@ async function normalizeSiteAccess(value, currentAccess = {}) {
 module.exports = {
   ensureStorage,
   findSite,
+  isWordPressSite,
   loadSites,
   recordSiteView,
   removeSite,
@@ -286,6 +313,7 @@ module.exports = {
   siteVisitCount,
   siteViewCount,
   siteUrl,
+  updateSiteFields,
   updateSiteMetadata,
   upsertSite
 };

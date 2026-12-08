@@ -141,7 +141,7 @@ function sitesPage(options) {
             ${groups.map((group) => `<option value="${escapeHtml(group)}"></option>`).join("")}
           </datalist>
           <div class="site-groups">
-            ${siteGroups(sites, siteUrl, groups, csrfToken)}
+            ${siteGroups(sites, siteUrl, groups, csrfToken, options.phpVersions || [])}
           </div>
           <div class="empty empty-filter" data-filter-empty hidden>
             <h3>No matching sites</h3>
@@ -153,7 +153,7 @@ function sitesPage(options) {
 }
 
 function newSitePage(options) {
-  const { sites, baseDomain, csrfToken = "" } = options;
+  const { sites, baseDomain, csrfToken = "", siteType = "static" } = options;
   const groups = uniqueGroups(sites);
 
   return appPage({
@@ -162,6 +162,112 @@ function newSitePage(options) {
     pageTitle: "New deployment",
     overline: "Publish",
     content: `
+      <nav class="type-tabs" aria-label="Site type">
+        <a href="/sites/new"${siteType === "static" ? ` aria-current="page"` : ""}>${iconSvg("upload")}<span>Static site</span></a>
+        <a href="/sites/new?type=wordpress"${siteType === "wordpress" ? ` aria-current="page"` : ""}>${iconSvg("wordpress")}<span>WordPress</span></a>
+      </nav>
+      ${siteType === "wordpress" ? wordpressForm(options, groups) : staticForm(baseDomain, csrfToken, groups)}`
+  });
+}
+
+function wordpressForm(options, groups) {
+  const {
+    baseDomain,
+    csrfToken = "",
+    wordpressEnabled = false,
+    phpVersions = [],
+    defaultPhpVersion = ""
+  } = options;
+
+  if (!wordpressEnabled) {
+    return `
+      <section class="workspace-section page-section narrow-section">
+        <div class="empty">
+          <h3>WordPress hosting is not set up</h3>
+          <p>Add the Dokploy and MariaDB settings to this server's environment, then restart Demo Deploy. See docs/WORDPRESS.md.</p>
+        </div>
+      </section>`;
+  }
+
+  return `
+      <section class="workspace-section page-section narrow-section">
+        <div class="section-heading">
+          <div>
+            <h2>One-click WordPress</h2>
+            <p class="section-description">Creates a WordPress container, a database, and the admin account. Setup takes about a minute.</p>
+          </div>
+        </div>
+        <form class="form-surface upload-form" method="post" action="/sites/wordpress" data-wordpress-form>
+          ${csrfField(csrfToken)}
+          <div class="form-grid form-grid-three">
+            <label>
+              <span>Site name</span>
+              <input name="title" placeholder="Acme blog" maxlength="120" data-site-title required>
+            </label>
+            <label>
+              <span>Subdomain</span>
+              <div class="domain-input">
+                <input name="slug" placeholder="acme-blog" maxlength="63" data-site-slug required>
+                <span>.${escapeHtml(baseDomain)}</span>
+              </div>
+            </label>
+            <label>
+              <span>Client / group</span>
+              <input name="group" placeholder="Acme" list="group-options" maxlength="60">
+            </label>
+          </div>
+          <datalist id="group-options">
+            ${groups.map((group) => `<option value="${escapeHtml(group)}"></option>`).join("")}
+          </datalist>
+          <fieldset class="deployment-access">
+            <legend>WordPress admin</legend>
+            <div class="form-grid form-grid-three">
+              <label>
+                <span>Username</span>
+                <input name="adminUser" autocomplete="off" maxlength="60" pattern="[A-Za-z0-9._@-]+" required>
+              </label>
+              <label>
+                <span>Email</span>
+                <input name="adminEmail" type="email" autocomplete="off" required>
+              </label>
+              <label>
+                <span>Password</span>
+                <input name="adminPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters" required>
+              </label>
+            </div>
+            <small class="field-help">The password is used once to create the account and is not stored by Demo Deploy.</small>
+          </fieldset>
+          <label class="php-select">
+            <span>PHP version</span>
+            <select name="phpVersion">
+              ${phpVersions.map((version) => `<option value="${escapeHtml(version)}"${version === defaultPhpVersion ? " selected" : ""}>PHP ${escapeHtml(version)}</option>`).join("")}
+            </select>
+          </label>
+          <fieldset class="deployment-access">
+            <legend>Visitor access</legend>
+            <div class="deployment-access-row">
+              <label class="manage-switch">
+                <input name="passwordProtected" type="checkbox" value="1" data-protection-toggle>
+                <span class="switch-control" aria-hidden="true"></span>
+                <span><strong>Password protect this site</strong><small>Require a password before clients can view it.</small></span>
+              </label>
+              <label class="manage-password-field" data-protection-field hidden>
+                <span>Visitor password</span>
+                <input name="sitePassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" disabled data-protection-password data-has-password="false">
+                <small>Share this password only with people who should see the demo.</small>
+              </label>
+            </div>
+          </fieldset>
+          <div class="form-footer">
+            <span class="field-help">Search engines are asked not to index new WordPress demos.</span>
+            <button class="button button-primary" type="submit" data-submit-busy="Creating...">${iconSvg("wordpress")}<span>Create WordPress site</span></button>
+          </div>
+        </form>
+      </section>`;
+}
+
+function staticForm(baseDomain, csrfToken, groups) {
+  return `
       <section class="workspace-section page-section narrow-section">
         <div class="section-heading">
           <div>
@@ -230,8 +336,7 @@ function newSitePage(options) {
             <button class="button button-primary" type="submit" data-upload-button>${iconSvg("upload")}<span>Deploy site</span></button>
           </div>
         </form>
-      </section>`
-  });
+      </section>`;
 }
 
 function settingsPage(options) {
@@ -297,6 +402,142 @@ function settingsPage(options) {
         </div>
       </section>`
   });
+}
+
+function filesPage(options) {
+  const { site, listing, csrfToken = "", siteUrl } = options;
+  const slug = encodeURIComponent(site.slug);
+  const base = `/sites/${slug}/files`;
+  const current = listing.path;
+  const parent = current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "";
+
+  return appPage({
+    ...options,
+    activePage: "sites",
+    pageTitle: `Files · ${site.title || site.slug}`,
+    overline: "WordPress",
+    action: `<a class="button button-secondary" href="${escapeHtml(siteUrl(site.slug))}/wp-admin/" target="_blank" rel="noreferrer">${iconSvg("wordpress")}<span>WP Admin</span></a>`,
+    content: `
+      <section class="workspace-section page-section">
+        <nav class="file-breadcrumbs" aria-label="Folder path">
+          <a href="/sites">Sites</a><span>/</span>
+          <a href="${base}">${escapeHtml(site.slug)}</a>
+          ${breadcrumbs(current).map((crumb) => `<span>/</span><a href="${base}?path=${encodeURIComponent(crumb.path)}">${escapeHtml(crumb.name)}</a>`).join("")}
+        </nav>
+
+        <div class="file-toolbar">
+          <form method="post" action="${base}/upload" enctype="multipart/form-data">
+            ${csrfField(csrfToken)}
+            <input type="hidden" name="path" value="${escapeHtml(current)}">
+            <input name="files" type="file" multiple required aria-label="Files to upload">
+            <label class="check-row"><input name="extract" type="checkbox" value="1" checked><span>Extract ZIP files</span></label>
+            <button class="button button-primary" type="submit" data-submit-busy="Uploading...">${iconSvg("upload")}<span>Upload</span></button>
+          </form>
+          <form method="post" action="${base}/create">
+            ${csrfField(csrfToken)}
+            <input type="hidden" name="path" value="${escapeHtml(current)}">
+            <input type="text" name="name" placeholder="New file or folder name" maxlength="255" required aria-label="New name">
+            <button class="button button-secondary" type="submit" name="kind" value="folder">${iconSvg("folder-plus")}<span>Folder</span></button>
+            <button class="button button-secondary" type="submit" name="kind" value="file">${iconSvg("file")}<span>File</span></button>
+          </form>
+        </div>
+
+        <table class="file-table">
+          <thead>
+            <tr><th>Name</th><th class="file-hide-mobile">Size</th><th class="file-hide-mobile">Modified</th><th><span class="sr-only">Actions</span></th></tr>
+          </thead>
+          <tbody>
+            ${current ? `
+            <tr>
+              <td colspan="4"><a class="file-name" href="${base}${parent ? `?path=${encodeURIComponent(parent)}` : ""}">${iconSvg("arrow-up")}<span>Up one folder</span></a></td>
+            </tr>` : ""}
+            ${listing.items.length ? listing.items.map((item) => fileRow(item, base, csrfToken)).join("") : `
+            <tr><td colspan="4" class="file-muted">This folder is empty.</td></tr>`}
+          </tbody>
+        </table>
+      </section>`
+  });
+}
+
+function fileRow(item, base, csrfToken) {
+  const encodedPath = encodeURIComponent(item.path);
+  const nameCell = item.type === "dir"
+    ? `<a class="file-name" href="${base}?path=${encodedPath}">${iconSvg("folder")}<span>${escapeHtml(item.name)}</span></a>`
+    : item.editable
+      ? `<a class="file-name" href="${base}/edit?path=${encodedPath}">${iconSvg("file")}<span>${escapeHtml(item.name)}</span></a>`
+      : `<span class="file-name">${iconSvg(item.type === "symlink" ? "external-link" : "file")}<span>${escapeHtml(item.name)}${item.type === "symlink" ? " (link)" : ""}</span></span>`;
+
+  return `
+            <tr>
+              <td>${nameCell}</td>
+              <td class="file-muted file-hide-mobile">${item.size === null ? "" : formatBytes(item.size)}</td>
+              <td class="file-muted file-hide-mobile">${item.modifiedAt ? formatDate(item.modifiedAt) : ""}</td>
+              <td>
+                <div class="file-actions">
+                  ${item.editable ? `<a class="icon-button" href="${base}/edit?path=${encodedPath}" title="Edit" aria-label="Edit ${escapeHtml(item.name)}">${iconSvg("pencil")}</a>` : ""}
+                  ${item.type !== "symlink" ? `<a class="icon-button" href="${base}/download?path=${encodedPath}" title="Download" aria-label="Download ${escapeHtml(item.name)}">${iconSvg("download")}</a>` : ""}
+                  <form method="post" action="${base}/rename" data-rename-form data-current-name="${escapeHtml(item.name)}">
+                    ${csrfField(csrfToken)}
+                    <input type="hidden" name="path" value="${escapeHtml(item.path)}">
+                    <input type="hidden" name="name" value="">
+                    <button class="icon-button" type="submit" title="Rename" aria-label="Rename ${escapeHtml(item.name)}">${iconSvg("text-cursor")}</button>
+                  </form>
+                  <form method="post" action="${base}/delete" data-confirm-message="Delete ${escapeHtml(item.name)}${item.type === "dir" ? " and everything inside it" : ""}? This cannot be undone.">
+                    ${csrfField(csrfToken)}
+                    <input type="hidden" name="path" value="${escapeHtml(item.path)}">
+                    <button class="icon-button" type="submit" title="Delete" aria-label="Delete ${escapeHtml(item.name)}">${iconSvg("trash")}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>`;
+}
+
+function fileEditorPage(options) {
+  const { site, file, csrfToken = "" } = options;
+  const base = `/sites/${encodeURIComponent(site.slug)}/files`;
+  const folder = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
+
+  return appPage({
+    ...options,
+    activePage: "sites",
+    pageTitle: `Edit ${file.path.split("/").pop()}`,
+    overline: `${site.slug} · WordPress`,
+    content: `
+      <section class="workspace-section page-section">
+        <nav class="file-breadcrumbs" aria-label="Folder path">
+          <a href="${base}">${escapeHtml(site.slug)}</a>
+          ${breadcrumbs(file.path).map((crumb, index, all) => index === all.length - 1
+            ? `<span>/</span><span>${escapeHtml(crumb.name)}</span>`
+            : `<span>/</span><a href="${base}?path=${encodeURIComponent(crumb.path)}">${escapeHtml(crumb.name)}</a>`).join("")}
+        </nav>
+        <form class="file-editor" method="post" action="${base}/save">
+          ${csrfField(csrfToken)}
+          <input type="hidden" name="path" value="${escapeHtml(file.path)}">
+          <textarea name="content" spellcheck="false" aria-label="File content">${escapeHtml(file.content)}</textarea>
+          <div class="file-editor-actions">
+            <a class="button button-secondary" href="${base}${folder ? `?path=${encodeURIComponent(folder)}` : ""}">Back to folder</a>
+            <button class="button button-primary" type="submit">Save file</button>
+          </div>
+        </form>
+      </section>`
+  });
+}
+
+function breadcrumbs(relPath) {
+  const parts = String(relPath || "").split("/").filter(Boolean);
+  return parts.map((name, index) => ({ name, path: parts.slice(0, index + 1).join("/") }));
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 function appPage({
@@ -415,7 +656,7 @@ function recentList(sites, siteUrl) {
     </div>`;
 }
 
-function siteGroups(sites, siteUrl, groups, csrfToken) {
+function siteGroups(sites, siteUrl, groups, csrfToken, phpVersions = []) {
   const orderedGroups = [
     ...groups,
     ...(sites.some((site) => !site.group) ? [""] : [])
@@ -433,7 +674,7 @@ function siteGroups(sites, siteUrl, groups, csrfToken) {
         <div class="site-grid">
           ${groupedSites.map((site) => siteCard(site, siteUrl(site.slug))).join("")}
         </div>
-        ${groupedSites.map((site) => manageDialog(site, site.title || site.slug, siteUrl(site.slug), csrfToken)).join("")}
+        ${groupedSites.map((site) => manageDialog(site, site.title || site.slug, siteUrl(site.slug), csrfToken, phpVersions)).join("")}
       </section>`;
   }).join("");
 }
@@ -442,9 +683,10 @@ function siteCard(site, url) {
   const groupKey = site.group || "__ungrouped";
   const title = site.title || site.slug;
   const views = siteViewCount(site);
-  const paused = Boolean(site.access?.paused);
   const passwordProtected = Boolean(site.access?.password);
   const manageId = manageDialogId(site.slug);
+  const wordpress = site.type === "wordpress";
+  const status = siteStatus(site);
   return `
     <article class="site-card" data-site-card data-title="${escapeHtml(title.toLowerCase())}" data-slug="${escapeHtml(site.slug)}" data-group="${escapeHtml(groupKey)}">
       <div class="preview-canvas">
@@ -458,9 +700,10 @@ function siteCard(site, url) {
           </div>
           <div class="site-statuses">
             ${passwordProtected ? `<span class="access-badge" title="Password protected" aria-label="Password protected">${iconSvg("lock")}</span>` : ""}
-            <span class="status${paused ? " status-paused" : ""}"><i></i>${paused ? "Paused" : "Live"}</span>
+            <span class="status${status.className}"><i></i>${status.label}</span>
           </div>
         </div>
+        ${wordpress ? `<p class="wp-badge">${iconSvg("wordpress")}<span>WordPress · PHP ${escapeHtml(site.wordpress?.phpVersion || "")}</span></p>` : ""}
         <div class="site-meta">
           <p class="site-date">Published ${formatDate(site.deployedAt || site.updatedAt || site.createdAt)}</p>
           <p class="site-views">${iconSvg("eye")}<span>${formatInteger(views)} ${views === 1 ? "view" : "views"}</span></p>
@@ -470,6 +713,9 @@ function siteCard(site, url) {
           <div class="site-action-icons">
             <button class="icon-button" type="button" data-copy-url="${escapeHtml(url)}" aria-label="Copy ${escapeHtml(title)} URL" title="Copy URL">${iconSvg("copy")}<span class="sr-only">Copy URL</span></button>
             <a class="icon-button" href="${escapeHtml(url)}" target="_blank" rel="noreferrer" aria-label="Open ${escapeHtml(title)} in a new tab" title="Open site">${iconSvg("external-link")}</a>
+            ${wordpress ? `
+            <a class="icon-button" href="${escapeHtml(url)}/wp-admin/" target="_blank" rel="noreferrer" aria-label="Open WP Admin for ${escapeHtml(title)}" title="WP Admin">${iconSvg("wordpress")}</a>
+            <a class="icon-button" href="/sites/${encodeURIComponent(site.slug)}/files" aria-label="Files of ${escapeHtml(title)}" title="File manager">${iconSvg("folder")}</a>` : ""}
             <button class="icon-button manage-button" type="button" data-manage-open="${escapeHtml(site.slug)}" aria-haspopup="dialog" aria-controls="${escapeHtml(manageId)}" aria-label="Manage ${escapeHtml(title)}" title="Manage site">${iconSvg("settings")}</button>
           </div>
         </div>
@@ -477,11 +723,13 @@ function siteCard(site, url) {
     </article>`;
 }
 
-function manageDialog(site, title, url, csrfToken) {
+function manageDialog(site, title, url, csrfToken, phpVersions = []) {
   const manageId = manageDialogId(site.slug);
   const titleId = `${manageId}-title`;
   const paused = Boolean(site.access?.paused);
   const passwordProtected = Boolean(site.access?.password);
+  const wordpress = site.type === "wordpress";
+  const status = siteStatus(site);
   return `
     <dialog class="manage-dialog" id="${escapeHtml(manageId)}" data-manage-dialog="${escapeHtml(site.slug)}" aria-labelledby="${escapeHtml(titleId)}">
       <div class="manage-bar">
@@ -494,9 +742,11 @@ function manageDialog(site, title, url, csrfToken) {
           </div>
         </div>
         <div class="manage-bar-actions">
-          <span class="status${paused ? " status-paused" : ""}"><i></i>${paused ? "Paused" : "Live"}</span>
+          <span class="status${status.className}"><i></i>${status.label}</span>
           <a class="icon-button" href="${escapeHtml(url)}" target="_blank" rel="noreferrer" aria-label="Open ${escapeHtml(title)} in a new tab" title="Open site">${iconSvg("external-link")}</a>
-          <a class="icon-button" href="/sites/${encodeURIComponent(site.slug)}/download" aria-label="Download ${escapeHtml(title)} as a ZIP" title="Download ZIP">${iconSvg("download")}</a>
+          ${wordpress
+            ? `<a class="icon-button" href="/sites/${encodeURIComponent(site.slug)}/files" aria-label="Files of ${escapeHtml(title)}" title="File manager">${iconSvg("folder")}</a>`
+            : `<a class="icon-button" href="/sites/${encodeURIComponent(site.slug)}/download" aria-label="Download ${escapeHtml(title)} as a ZIP" title="Download ZIP">${iconSvg("download")}</a>`}
           <button class="icon-button" type="button" data-manage-close aria-label="Close manage dialog" title="Close manage dialog">${iconSvg("x")}</button>
         </div>
       </div>
@@ -538,16 +788,68 @@ function manageDialog(site, title, url, csrfToken) {
               <input name="sitePassword" type="password" autocomplete="new-password" minlength="8" placeholder="${passwordProtected ? "Leave blank to keep current password" : "At least 8 characters"}" ${passwordProtected ? "" : "disabled"} data-protection-password data-has-password="${passwordProtected}">
               <small>${passwordProtected ? "Leave blank to keep the existing password." : "Share this password with people who should see the demo."}</small>
             </label>
+            ${wordpress ? "" : `
             <label class="check-row manage-toggle">
               <input name="spaFallback" type="checkbox" value="1" ${site.spaFallback ? "checked" : ""}>
               <span><strong>Single-page app fallback</strong><small>Use index.html when a requested route is not found.</small></span>
-            </label>
+            </label>`}
             <div class="manage-form-actions">
               <button class="button button-primary" type="submit">Save changes</button>
             </div>
           </form>
         </section>
 
+        ${wordpress ? wordpressManageSections(site, url, csrfToken, phpVersions) : staticRedeploySection(site, csrfToken)}
+
+        ${deleteSection(site, title, csrfToken)}
+      </div>
+    </dialog>`;
+}
+
+function wordpressManageSections(site, url, csrfToken, phpVersions) {
+  const wp = site.wordpress || {};
+  const slug = encodeURIComponent(site.slug);
+  return `
+        <section class="manage-section">
+          <div class="manage-section-heading">
+            <div>
+              <h3>WordPress</h3>
+              <p>Admin user <strong>${escapeHtml(wp.adminUser || "")}</strong> · ${escapeHtml(wp.adminEmail || "")}</p>
+            </div>
+          </div>
+          ${wp.status === "failed" ? `<p class="notice alert">${iconSvg("circle-alert")}<span>${escapeHtml(wp.error || "Setup failed.")}</span></p>` : ""}
+          <div class="wp-links">
+            <a class="button button-secondary" href="${escapeHtml(url)}/wp-admin/" target="_blank" rel="noreferrer">${iconSvg("wordpress")}<span>Open WP Admin</span></a>
+            <a class="button button-secondary" href="/sites/${slug}/files">${iconSvg("folder")}<span>File manager</span></a>
+          </div>
+          <form class="manage-form wp-php-form" method="post" action="/sites/${slug}/php" data-confirm-message="Restart this site with the selected PHP version?">
+            ${csrfField(csrfToken)}
+            <label>
+              <span>PHP version</span>
+              <select name="phpVersion">
+                ${phpVersions.map((version) => `<option value="${escapeHtml(version)}"${version === wp.phpVersion ? " selected" : ""}>PHP ${escapeHtml(version)}</option>`).join("")}
+              </select>
+            </label>
+            <button class="button button-secondary" type="submit">Change PHP</button>
+          </form>
+          ${wp.status === "failed" ? `
+          <form class="manage-form" method="post" action="/sites/${slug}/retry">
+            ${csrfField(csrfToken)}
+            ${wp.installed ? "" : `
+            <label>
+              <span>WordPress admin password</span>
+              <input name="adminPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters" required>
+              <small class="field-help">Needed again because Demo Deploy never stores it.</small>
+            </label>`}
+            <div class="manage-form-actions">
+              <button class="button button-primary" type="submit">Retry setup</button>
+            </div>
+          </form>` : ""}
+        </section>`;
+}
+
+function staticRedeploySection(site, csrfToken) {
+  return `
         <section class="manage-section">
           <div class="manage-section-heading">
             <div>
@@ -579,20 +881,44 @@ function manageDialog(site, title, url, csrfToken) {
               <button class="button button-secondary" type="submit" data-upload-button>${iconSvg("upload")}<span>Redeploy site</span></button>
             </div>
           </form>
-        </section>
+        </section>`;
+}
 
+function deleteSection(site, title, csrfToken) {
+  const wordpress = site.type === "wordpress";
+  return `
         <section class="manage-section manage-danger">
           <div>
             <h3>Delete site</h3>
-            <p>Permanently remove this deployment and all uploaded files.</p>
+            <p>${wordpress
+              ? "Permanently remove the WordPress container, its database, and all of its files."
+              : "Permanently remove this deployment and all uploaded files."}</p>
           </div>
-          <form class="delete-form" method="post" action="/sites/${encodeURIComponent(site.slug)}/delete" data-delete-form="${escapeHtml(title)}">
+          <form class="delete-form" method="post" action="/sites/${encodeURIComponent(site.slug)}/delete" ${wordpress ? "" : `data-delete-form="${escapeHtml(title)}"`}>
             ${csrfField(csrfToken)}
+            ${wordpress ? `
+            <label>
+              <span>Type <strong>${escapeHtml(site.slug)}</strong> to confirm</span>
+              <input name="confirmSlug" autocomplete="off" required pattern="${escapeHtml(site.slug)}">
+            </label>` : ""}
             <button class="button button-danger" type="submit">Delete site</button>
           </form>
-        </section>
-      </div>
-    </dialog>`;
+        </section>`;
+}
+
+function siteStatus(site) {
+  if (site.access?.paused) return { label: "Paused", className: " status-paused" };
+  if (site.type !== "wordpress") return { label: "Live", className: "" };
+
+  switch (site.wordpress?.status) {
+    case "provisioning":
+    case "starting":
+      return { label: "Setting up", className: " status-pending" };
+    case "failed":
+      return { label: "Failed", className: " status-failed" };
+    default:
+      return { label: "Live", className: "" };
+  }
 }
 
 function analyticsSection(site) {
@@ -712,6 +1038,13 @@ function iconSvg(name) {
     tablet: `<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/>`,
     "triangle-alert": `<path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>`,
     upload: `<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14a2 2 0 0 0 2-2v-4"/><path d="M3 15v4a2 2 0 0 0 2 2"/>`,
+    wordpress: `<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>`,
+    file: `<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h6"/>`,
+    pencil: `<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>`,
+    trash: `<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`,
+    "folder-plus": `<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>`,
+    "arrow-up": `<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>`,
+    "text-cursor": `<path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1"/><path d="M7 22h1a4 4 0 0 0 4-4v-1"/><path d="M7 2h1a4 4 0 0 1 4 4v1"/>`,
     users: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>`,
     x: `<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`
   };
@@ -841,6 +1174,8 @@ function escapeHtml(value) {
 
 module.exports = {
   dashboardPage,
+  fileEditorPage,
+  filesPage,
   loginPage,
   newSitePage,
   settingsPage,

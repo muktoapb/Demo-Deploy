@@ -297,6 +297,7 @@ module.exports = {
   cleanUploadPath,
   createSiteArchive,
   deploySite,
+  extractZip,
   makeSlug,
   validateSlug
 };

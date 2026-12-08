@@ -23,7 +23,61 @@ config.sitesDir = path.join(config.dataDir, "sites");
 config.tmpDir = path.join(config.dataDir, "tmp");
 config.registryPath = path.join(config.dataDir, "sites.json");
 config.isDefaultPassword = config.adminPassword === "changeme";
+config.wordpress = loadWordPressConfig(process.env, config.dataDir);
 validateConfig(config);
+validateWordPressConfig(config.wordpress);
+
+function loadWordPressConfig(env, dataDir) {
+  const names = [
+    "DOKPLOY_URL",
+    "DOKPLOY_API_KEY",
+    "DOKPLOY_ENVIRONMENT_ID",
+    "MARIADB_HOST",
+    "MARIADB_ROOT_PASSWORD",
+    "WP_HOST_DIR"
+  ];
+  const value = (name) => String(env[name] || "").trim();
+  const present = names.filter((name) => value(name));
+
+  return {
+    enabled: present.length === names.length,
+    missing: present.length > 0 && present.length < names.length
+      ? names.filter((name) => !value(name))
+      : [],
+    dokployUrl: value("DOKPLOY_URL").replace(/\/+$/, ""),
+    dokployApiKey: value("DOKPLOY_API_KEY"),
+    dokployEnvironmentId: value("DOKPLOY_ENVIRONMENT_ID"),
+    dokployServerId: value("DOKPLOY_SERVER_ID"),
+    network: value("DOKPLOY_NETWORK") || "dokploy-network",
+    dbHost: value("MARIADB_HOST"),
+    dbPort: parsePositiveInteger(value("MARIADB_PORT") || "3306", "MARIADB_PORT"),
+    dbRootUser: value("MARIADB_ROOT_USER") || "root",
+    dbRootPassword: value("MARIADB_ROOT_PASSWORD"),
+    hostDir: value("WP_HOST_DIR").replace(/\/+$/, ""),
+    filesDir: path.resolve(value("WP_FILES_DIR") || path.join(dataDir, "wp")),
+    fileUid: 33,
+    fileGid: 33,
+    phpVersions: ["8.1", "8.2", "8.3", "8.4"],
+    defaultPhpVersion: "8.3"
+  };
+}
+
+function validateWordPressConfig(value) {
+  if (value.missing.length) {
+    throw new Error(`WordPress hosting is partly configured. Also set: ${value.missing.join(", ")}.`);
+  }
+  if (!value.enabled) return;
+
+  if (!/^https?:\/\/[^/\s]+/i.test(value.dokployUrl)) {
+    throw new Error("DOKPLOY_URL must start with http:// or https://.");
+  }
+  if (!path.posix.isAbsolute(value.hostDir) || value.hostDir === "/") {
+    throw new Error("WP_HOST_DIR must be an absolute folder path on the Docker host, such as /srv/demo-deploy/wp.");
+  }
+  if (!/^[a-zA-Z0-9._-]+$/.test(value.network)) {
+    throw new Error("DOKPLOY_NETWORK may contain only letters, numbers, dots, dashes, and underscores.");
+  }
+}
 
 function normalizeDomain(value) {
   return value
@@ -84,7 +138,9 @@ function isValidBaseDomain(value) {
 module.exports = {
   config,
   isValidBaseDomain,
+  loadWordPressConfig,
   normalizeDomain,
   parsePositiveInteger,
-  validateConfig
+  validateConfig,
+  validateWordPressConfig
 };

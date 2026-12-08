@@ -1,5 +1,6 @@
 node_modules
 data
+wp-sites
 .git
 .env
 npm-debug.log*

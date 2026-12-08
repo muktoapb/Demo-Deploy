@@ -103,6 +103,32 @@ document.querySelectorAll("[data-delete-form]").forEach((form) => {
   });
 });
 
+document.querySelectorAll("[data-confirm-message]").forEach((form) => {
+  form.addEventListener("submit", (event) => {
+    if (!window.confirm(form.dataset.confirmMessage)) event.preventDefault();
+  });
+});
+
+document.querySelectorAll("[data-rename-form]").forEach((form) => {
+  form.addEventListener("submit", (event) => {
+    const currentName = form.dataset.currentName || "";
+    const name = window.prompt(`Rename "${currentName}" to:`, currentName);
+    if (!name || name === currentName) {
+      event.preventDefault();
+      return;
+    }
+    form.querySelector("input[name=name]").value = name;
+  });
+});
+
+document.querySelectorAll("[data-submit-busy]").forEach((button) => {
+  button.closest("form")?.addEventListener("submit", (event) => {
+    if (event.defaultPrevented) return;
+    button.disabled = true;
+    button.textContent = button.dataset.submitBusy;
+  });
+});
+
 document.querySelectorAll("[data-manage-open]").forEach((button) => {
   button.addEventListener("click", () => {
     const dialog = document.querySelector(`[data-manage-dialog="${button.dataset.manageOpen}"]`);
