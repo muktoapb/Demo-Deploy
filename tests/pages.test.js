@@ -2,8 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   dashboardPage,
-  fileEditorPage,
-  filesPage,
   newSitePage,
   settingsPage,
   sitesPage
@@ -121,85 +119,4 @@ test("renders account and password controls on the settings page", () => {
   assert.match(html, /End your current dashboard session/);
   assert.match(html, /example.com/);
   assert.match(html, /100 MB per file/);
-});
-
-const wordpressSite = {
-  slug: "shop",
-  title: "Shop",
-  group: "",
-  type: "wordpress",
-  access: { paused: false, password: null },
-  deployedAt: "2026-01-01T00:00:00.000Z",
-  wordpress: {
-    phpVersion: "8.2",
-    status: "failed",
-    error: "WordPress did not start in time.",
-    installed: false,
-    adminUser: "owner",
-    adminEmail: "owner@example.com"
-  }
-};
-
-test("renders the one-click WordPress form when hosting is configured", () => {
-  const html = newSitePage({
-    ...context,
-    siteType: "wordpress",
-    wordpressEnabled: true,
-    phpVersions: ["8.1", "8.2", "8.3", "8.4"],
-    defaultPhpVersion: "8.3"
-  });
-
-  assert.match(html, /action="\/sites\/wordpress"/);
-  assert.match(html, /name="adminPassword" type="password"/);
-  assert.match(html, /<option value="8\.3" selected>PHP 8\.3<\/option>/);
-  assert.match(html, /href="\/sites\/new\?type=wordpress" aria-current="page"/);
-  assert.doesNotMatch(html, /data-upload-dropzone/);
-
-  const disabled = newSitePage({ ...context, siteType: "wordpress", wordpressEnabled: false });
-  assert.match(disabled, /WordPress hosting is not set up/);
-});
-
-test("renders WordPress cards and manage controls", () => {
-  const html = sitesPage({ ...context, sites: [wordpressSite], phpVersions: ["8.1", "8.2", "8.3", "8.4"] });
-
-  assert.match(html, /WordPress · PHP 8\.2/);
-  assert.match(html, /status-failed/);
-  assert.match(html, /action="\/sites\/shop\/php"/);
-  assert.match(html, /<option value="8\.2" selected>PHP 8\.2<\/option>/);
-  assert.match(html, /action="\/sites\/shop\/retry"/);
-  assert.match(html, /href="\/sites\/shop\/files"/);
-  assert.match(html, /\/wp-admin\//);
-  assert.match(html, /name="confirmSlug"/);
-  assert.doesNotMatch(html, /Replace deployment/);
-  assert.doesNotMatch(html, /Single-page app fallback/);
-});
-
-test("renders the file manager and editor", () => {
-  const html = filesPage({
-    ...context,
-    site: wordpressSite,
-    listing: {
-      path: "wp-content",
-      items: [
-        { name: "themes", path: "wp-content/themes", type: "dir", size: null, modifiedAt: null, editable: false },
-        { name: "<x>.php", path: "wp-content/<x>.php", type: "file", size: 2048, modifiedAt: "2026-01-01T00:00:00.000Z", editable: true }
-      ]
-    }
-  });
-
-  assert.match(html, /action="\/sites\/shop\/files\/upload" enctype="multipart\/form-data"/);
-  assert.match(html, /href="\/sites\/shop\/files\?path=wp-content%2Fthemes"/);
-  assert.match(html, /files\/edit\?path=wp-content%2F%3Cx%3E\.php/);
-  assert.match(html, /&lt;x&gt;\.php/);
-  assert.doesNotMatch(html, /<x>\.php/);
-  assert.match(html, /2\.0 KB/);
-  assert.match(html, /Up one folder/);
-
-  const editor = fileEditorPage({
-    ...context,
-    site: wordpressSite,
-    file: { path: "wp-content/style.css", content: "</textarea><script>" }
-  });
-  assert.match(editor, /&lt;\/textarea&gt;&lt;script&gt;/);
-  assert.match(editor, /action="\/sites\/shop\/files\/save"/);
 });

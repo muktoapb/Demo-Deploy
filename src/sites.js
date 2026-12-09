@@ -5,7 +5,6 @@ const mime = require("mime-types");
 const { config } = require("./config");
 const { verifyPassword } = require("./auth");
 const { findSite, recordSiteView, siteCurrentDir } = require("./storage");
-const { proxyToWordPress } = require("./wordpress/proxy");
 
 const SITE_ACCESS_COOKIE = "demo_deploy_site_access";
 const SITE_ACCESS_MAX_AGE = 60 * 60 * 24 * 7;
@@ -24,17 +23,6 @@ async function serveSite(req, res, slug) {
 
   if (site.access?.password && !hasSiteAccess(req, site)) {
     await requestSiteAccess(req, res, site);
-    return;
-  }
-
-  if (site.type === "wordpress") {
-    if (shouldRecordWordPressView(req)) {
-      await recordSiteView(slug, req.ip, {
-        path: cleanRequestPath(req.path) || "/",
-        referrer: req.get?.("referer") || req.headers?.referer || ""
-      });
-    }
-    await proxyToWordPress(req, res, site);
     return;
   }
 
@@ -75,15 +63,6 @@ async function serveSite(req, res, slug) {
 
 function shouldRecordSiteView(req, filePath) {
   return req.method === "GET" && isHtmlFile(filePath) && !isPreviewRequest(req);
-}
-
-// Count WordPress page views only: skip assets, admin, REST/AJAX, and dashboard previews.
-function shouldRecordWordPressView(req) {
-  const requestPath = String(req.path || "/");
-  return req.method === "GET"
-    && !isPreviewRequest(req)
-    && !/^\/(wp-admin|wp-includes|wp-content|wp-json|wp-login\.php|wp-cron\.php|xmlrpc\.php|favicon\.ico)/.test(requestPath)
-    && !/\.[a-z0-9]{1,5}$/i.test(requestPath.replace(/\/index\.php$/, "/"));
 }
 
 function isPreviewRequest(req) {
